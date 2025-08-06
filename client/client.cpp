@@ -105,8 +105,9 @@ public:
     }
     
     void add_message(const std::string &sender, const std::string &receiver, const std::string &message) {
-        if (!user_exists(sender) || !user_exists(receiver)) {
+        if (!user_exists(sender) && !user_exists(receiver)) {
             std::cerr << "Sender or receiver does not exist\n";
+            
             return;
         }
 
@@ -205,8 +206,9 @@ public:
 
     }
 
-    void send_message(std::string receiver) {
-
+    void send_message(std::string receiver, std::string sender, std::string message) {
+        std::string full_message = std::format("%s\n%s\n%s", sender, receiver, message);
+        asio::write(socket_, asio::buffer(full_message.data(), full_message.size()));
     }
     
 private:
@@ -233,10 +235,20 @@ public:
         Client *client;  
     } LoginData;
     typedef struct {
+        std::string sender;
+        std::string receiver;
+        std::string username;
+        GtkWidget * textfield;  
+        GtkWidget * messagetimeline;  
+        Db* db;
+        Client *client;  
+    } NewMessageData;
+    typedef struct {
         GtkWidget * window;  
         Db* db;
         Client *client;  
-        std::string user;
+        std::string username;
+        std::string receiver;
     } WindowData;
     typedef struct {
         Db * db;
@@ -247,7 +259,7 @@ public:
         NewUserData *ndt = (NewUserData *)data;
         Db* db = ndt->db;
         GtkWidget * textfield= ndt->textfield;
-        const char *name = gtk_editable_get_text(GTK_EDITABLE(textfield));
+        const char *name = gtk_editable_get_text(GTK_EDITABLE(GTK_ENTRY(textfield)));
         std::string name_string = std::move(name);
         db->add_user(name_string);
         g_print("added user %s", name_string.data());
@@ -258,20 +270,90 @@ public:
         db->clear_all_chats();
     }
 
+    static void send_message_button(GtkWidget *widget, gpointer data) {
+        NewMessageData *nmsgdt = (NewMessageData*) data;
+        std::string receiver = nmsgdt->receiver;
+        std::string sender = nmsgdt->sender;
+        GtkWidget *box = nmsgdt->messagetimeline;
+
+        std::string message = std::move(gtk_editable_get_text(GTK_EDITABLE(GTK_ENTRY(nmsgdt->textfield))));
+
+        GtkWidget *label = gtk_label_new(message.data());
+        gtk_widget_set_size_request(label, 50, 30);
+        if (nmsgdt->username != sender) {
+            gtk_widget_set_halign(GTK_WIDGET(label), GTK_ALIGN_START);
+        } else {
+            gtk_widget_set_halign(GTK_WIDGET(label), GTK_ALIGN_END);
+        } 
+        
+        gtk_box_append(GTK_BOX(box), label);
+
+        Client * client = nmsgdt->client;
+        Db * db = nmsgdt->db;
+
+        db->add_message(sender, receiver, message);
+        client->send_message(sender, receiver, message);
+    }
+
     static void chat_window(GtkWidget *widget, gpointer data) {
         WindowData *wdt = (WindowData*)data;
         GtkWidget *window = wdt->window;
-        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-        gtk_window_set_child(GTK_WINDOW(window), box);
+        Db *db = wdt->db; 
+        Client *client = wdt->client; 
+        GtkWidget *scrolled_window = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled_window), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
 
-        GtkWidget *label = gtk_label_new(wdt->user.data());
+        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+        gtk_widget_set_vexpand(box, TRUE);
+        gtk_widget_set_hexpand(box, TRUE);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled_window), box);
+        gtk_window_set_child(GTK_WINDOW(window), scrolled_window);
+        
+
+        GtkWidget *label = gtk_label_new(wdt->receiver.data());        
         gtk_widget_set_size_request(label, 50, 30);
         gtk_box_append(GTK_BOX(box), label);
+
+        auto messages = db->get_messages(wdt->receiver);        
+
+        for (const auto &msg : messages) {
+            GtkWidget *messagelabel = gtk_label_new(msg.message.data());
+            gtk_widget_set_size_request(messagelabel, 50, 30);
+            if (msg.sender != wdt->username) {
+                gtk_widget_set_halign(GTK_WIDGET(messagelabel), GTK_ALIGN_START);
+            } else {
+                gtk_widget_set_halign(GTK_WIDGET(messagelabel), GTK_ALIGN_END);
+            } 
+            
+            gtk_box_append(GTK_BOX(box), messagelabel);
+            
+        }
+        
+        GtkWidget *newmessagebox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+
+        GtkWidget *new_message_textfield = gtk_entry_new();
+        gtk_widget_set_size_request(new_message_textfield, 20, 30);
+        gtk_entry_set_placeholder_text(GTK_ENTRY(new_message_textfield), "...");    
+        gtk_box_append(GTK_BOX(newmessagebox), new_message_textfield);
+
+        NewMessageData *nmsgdt = new NewMessageData();
+        nmsgdt->client = client;
+        nmsgdt->db = db;
+        nmsgdt->messagetimeline = box;
+        nmsgdt->textfield = new_message_textfield;
+        nmsgdt->receiver = wdt->receiver;
+        nmsgdt->sender = wdt->username;
+        nmsgdt->username = wdt->username;
+        GtkWidget *new_message_button = gtk_button_new_with_label("send");
+        g_signal_connect(new_message_button, "clicked", G_CALLBACK(send_message_button), nmsgdt);
+        gtk_box_append(GTK_BOX(newmessagebox), new_message_button);
+
+        gtk_box_append(GTK_BOX(box), newmessagebox);
 
         gtk_window_present(GTK_WINDOW(window));
     }   
 
-    static void chats_window(GtkWidget *window, Client* client, Db* db) {
+    static void chats_window(GtkWidget *window, Client* client, Db* db, std::string username) {
 
         GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
         gtk_window_set_child(GTK_WINDOW(window), box);
@@ -289,7 +371,8 @@ public:
             ldt->db = db;
             ldt->client = client;
             ldt->window = window;
-            ldt->user = u;
+            ldt->receiver = u;
+            ldt->username = username;
             g_signal_connect(chatbutton, "clicked", G_CALLBACK(chat_window), ldt);
             gtk_box_append(GTK_BOX(box), chatbutton); 
         }
@@ -369,7 +452,7 @@ public:
         dt->client = client;
         dt->db = db;
 
-        chats_window(dt->window, dt->client, dt->db);
+        chats_window(dt->window, dt->client, dt->db, std::move(username_text));
     }
 
     static Client *connect_to_server(const char * username) {

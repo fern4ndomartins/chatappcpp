@@ -9,6 +9,7 @@
 #include <openssl/rsa.h>
 #include <openssl/crypto.h>
 #include <time.h>
+
 #include <gtk/gtk.h>
 #include <gtk-4.0/gtk/gtkwindow.h>
 #include <gtk-4.0/gtk/gtkbox.h>
@@ -17,6 +18,8 @@
 #include <gtk/gtkentry.h>
 #include <gtk-4.0/gtk/gtkeditable.h>
 #include <gtk-4.0/gtk/gtkentry.h>
+#include <gtk-4.0/gtk/gtkscrolledwindow.h>
+
 #include <string>
 #include <format>
 
