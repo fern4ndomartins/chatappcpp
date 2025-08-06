@@ -198,15 +198,19 @@ private:
 class Client {
 public:
     Client(asio::io_context &io, std::string username) 
-    : socket_(tcp::socket(io)), endpoint_(tcp::endpoint(asio::ip::make_address("127.0.0.1"), 1234)) {
-        socket_.connect(endpoint_);
-        asio::write(socket_, asio::buffer(username.data(), username.size()));
-    }
-    void update() {
+    : socket_(tcp::socket(io)), endpoint_(tcp::endpoint(asio::ip::make_address("127.0.0.1"), 1234)), 
+    username_(std::move(username)) {
 
+    }
+
+    void update() {
+        socket_.connect(endpoint_);
+        std::string ask_update = std::format("update\n%s", username_);
+        asio::write(socket_, asio::buffer(ask_update.data(), ask_update.size()));
     }
 
     void send_message(std::string receiver, std::string sender, std::string message) {
+        socket_.connect(endpoint_);
         std::string full_message = std::format("%s\n%s\n%s", sender, receiver, message);
         asio::write(socket_, asio::buffer(full_message.data(), full_message.size()));
     }
@@ -214,6 +218,7 @@ public:
 private:
     tcp::socket socket_;
     tcp::endpoint endpoint_;
+    std::string username_;
 };
 
 class Ui {
