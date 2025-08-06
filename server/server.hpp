@@ -17,6 +17,8 @@
 #include <gtk/gtkentry.h>
 #include <gtk-4.0/gtk/gtkeditable.h>
 #include <gtk-4.0/gtk/gtkentry.h>
+#include <string>
+#include <format>
 
 
 using namespace boost;
